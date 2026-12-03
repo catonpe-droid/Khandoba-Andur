@@ -27,6 +27,42 @@ for(const p of d.fields)if(!str(p.value,6000))throw Error('Invalid page text');
 for(const k of Object.keys(d.photos))if(!image(d.photos[k]))throw Error('Invalid image');
 }
 async function github(env,path,method='GET',payload){const r=await fetch('https://api.github.com/repos/'+REPO+'/contents/'+ROOT+path+(method==='GET'?'?ref=main':''),{method,headers:{'Authorization':'Bearer '+env.GITHUB_TOKEN.trim(),'User-Agent':'khandoba-cms','Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(payload?{'Content-Type':'application/json'}:{})},...(payload?{body:JSON.stringify(payload)}:{})});const x=await r.json();if(!r.ok)throw Object.assign(Error(r.status===409||r.status===422?'Conflict: reload before publishing.':'GitHub request failed ('+r.status+')'),{status:r.status===409||r.status===422?409:502});return x}
+
+function sharePage(template,p,photos){
+ const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+ const clean=s=>String(s??'').replace(/\[!\[[^\]]*\]\([^)]+\)\]\([^)]+\)|!\[[^\]]*\]\([^)]+\)/g,' ').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/[*#_`>]/g,' ').replace(/\s+/g,' ').trim();
+ const safe=s=>typeof s==='string'&&/^https:\/\/[^/@\s]+(?:\/|$)/i.test(s)&&!/\s|InShot_20251226_134500128\.jpg/i.test(s)?s:'';
+ const first=[...String(p.body||'').matchAll(/!\[[^\]]*\]\((https:\/\/[^)\s]+)\)/g)].map(m=>safe(m[1])).find(Boolean);
+ let image=safe(p.cover)||first||safe(photos?.darshan)||'';
+ if(image&&/^https:\/\/blogger\.googleusercontent\.com\//i.test(image))image=image.replace(/\/(?:s\d+(?:-r)?|w\d+-h\d+)\//,'/s1600/');
+ const url='https://www.khandobaandur.com/lekh-'+encodeURIComponent(p.id)+'.html', title=p.title+' | श्री खंडोबा देवस्थान ट्रस्ट', description=(clean(p.summary)||clean(p.body)||p.title).slice(0,180);
+ const meta=(name,value,property=false)=>`<meta ${property?'property':'name'}="${esc(name)}" content="${esc(value)}">`;
+ const tags=[`<link rel="canonical" href="${esc(url)}">`,meta('temple-article-id',p.id),meta('og:type','article',true),meta('og:site_name','श्री खंडोबा देवस्थान ट्रस्ट',true),meta('og:locale','mr_IN',true),meta('og:title',p.title,true),meta('og:description',description,true),meta('og:url',url,true),meta('twitter:card',image?'summary_large_image':'summary'),meta('twitter:title',p.title),meta('twitter:description',description)];if(image)tags.push(meta('og:image',image,true),meta('og:image:secure_url',image,true),meta('og:image:alt',p.title,true),meta('twitter:image',image),meta('twitter:image:alt',p.title));
+ return template.replace(/<title>[^<]*<\/title>/,()=>'<title>'+esc(title)+'</title>').replace(/<meta name="description" content="[^"]*">/,()=>meta('description',description)+tags.join('')).replace(/(<h1[^>]*id="article-title"[^>]*>)[^<]*(<\/h1>)/,(_,a,b)=>a+esc(p.title)+b);
+}
+async function gitData(env,path,method='GET',payload){
+ const r=await fetch('https://api.github.com/repos/'+REPO+'/'+path,{method,headers:{'Authorization':'Bearer '+env.GITHUB_TOKEN.trim(),'User-Agent':'khandoba-cms','Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(payload?{'Content-Type':'application/json'}:{})},...(payload?{body:JSON.stringify(payload)}:{})});
+ const x=await r.json();if(!r.ok)throw Object.assign(Error(r.status===409||r.status===422?'Conflict: reload before publishing.':'GitHub request failed ('+r.status+')'),{status:r.status===409||r.status===422?409:502});return x;
+}
+async function publishWithSharePages(env,data,expectedSha,previous){
+ const ref=await gitData(env,'git/ref/heads/main'),head=ref.object.sha;
+ const commit=await gitData(env,'git/commits/'+head);
+ const tree=await gitData(env,'git/trees/'+commit.tree.sha);
+ const folder=tree.tree.find(x=>x.path==='data'&&x.type==='tree');
+ if(!folder)throw Error('Content directory unavailable');
+ const dataTree=await gitData(env,'git/trees/'+folder.sha);
+ if(dataTree.tree.find(x=>x.path==='content.json')?.sha!==expectedSha)throw Object.assign(Error('Another update was published. Reload.'),{status:409});
+ const file=await gitData(env,'contents/article.html?ref='+head),template=unbase64(file.content);
+ const newIds=new Set(data.posts.map(p=>p.id)),existing=new Set(tree.tree.map(x=>x.path));
+ const entries=[{path:'data/content.json',mode:'100644',type:'blob',content:JSON.stringify(data)}];
+ for(const p of data.posts){const path='lekh-'+p.id+'.html',old=previous.posts.find(x=>x.id===p.id);if(!existing.has(path)||!old||JSON.stringify(p)!==JSON.stringify(old)||JSON.stringify(data.photos)!==JSON.stringify(previous.photos))entries.push({path,mode:'100644',type:'blob',content:sharePage(template,p,data.photos)});}
+ for(const p of previous.posts){const path='lekh-'+p.id+'.html';if(!newIds.has(p.id)&&existing.has(path))entries.push({path,mode:'100644',type:'blob',sha:null});}
+ const nextTree=await gitData(env,'git/trees','POST',{base_tree:commit.tree.sha,tree:entries});
+ const next=await gitData(env,'git/commits','POST',{message:'Publish temple content and article share previews',tree:nextTree.sha,parents:[head]});
+ await gitData(env,'git/refs/heads/main','PATCH',{sha:next.sha,force:false});
+ const published=await gitData(env,'contents/data/content.json?ref='+next.sha);return published.sha;
+}
+
 export default{async fetch(req,env){const url=new URL(req.url),origin=req.headers.get('Origin'),allowed=ORIGINS.has(origin),cors=allowed?{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'GET,POST,OPTIONS','Access-Control-Allow-Headers':'Authorization,Content-Type','Vary':'Origin'}:{'Vary':'Origin'};const out=(d,status=200)=>Response.json(d,{status,headers:{...cors,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 if(req.method==='OPTIONS')return new Response(null,{status:allowed?204:403,headers:cors});if(url.pathname==='/health')return out({ready:!!env.GITHUB_TOKEN&&String(env.ADMIN_PASSWORD||'').length>=12,service:'khandoba-cms',password_change:true});
 if(!allowed)return out({error:'Origin not allowed'},403);
@@ -44,6 +80,6 @@ const salt=hex(crypto.getRandomValues(new Uint8Array(16)));const record={version
 await github(env,'auth/password.json','PUT',{branch:'main',sha:account.sha,message:'Update admin password verifier',content:base64(JSON.stringify(record))});return out({changed:true});
 }
 if(url.pathname==='/content'&&req.method==='GET'){const f=await github(env,'data/content.json');return out({data:JSON.parse(unbase64(f.content)),sha:f.sha})}
-if(url.pathname==='/content'&&req.method==='POST'){const raw=await req.text();if(raw.length>850000)return out({error:'Content too large'},413);const {data,sha}=JSON.parse(raw);if(!/^[a-f0-9]{40}$/.test(sha))return out({error:'Reload before publishing'},400);check(data);const old=await github(env,'data/content.json');if(old.sha!==sha)return out({error:'Another update was published. Reload.'},409);const previous=JSON.parse(unbase64(old.content));if(data.fields.length!==previous.fields.length)throw Error('Invalid fields');data.fields=previous.fields.map((f,i)=>({...f,value:data.fields[i].value}));data.version=(previous.version||1)+1;data.updated=new Date().toISOString();const content=base64(JSON.stringify(data));if(content.length>950000)return out({error:'Content file too large'},413);const result=await github(env,'data/content.json','PUT',{branch:'main',sha,message:'Update temple website content via admin',content});return out({sha:result.content.sha,version:data.version,updated:data.updated})}
+if(url.pathname==='/content'&&req.method==='POST'){const raw=await req.text();if(raw.length>850000)return out({error:'Content too large'},413);const {data,sha}=JSON.parse(raw);if(!/^[a-f0-9]{40}$/.test(sha))return out({error:'Reload before publishing'},400);check(data);const old=await github(env,'data/content.json');if(old.sha!==sha)return out({error:'Another update was published. Reload.'},409);const previous=JSON.parse(unbase64(old.content));if(data.fields.length!==previous.fields.length)throw Error('Invalid fields');data.fields=previous.fields.map((f,i)=>({...f,value:data.fields[i].value}));data.version=(previous.version||1)+1;data.updated=new Date().toISOString();const content=base64(JSON.stringify(data));if(content.length>950000)return out({error:'Content file too large'},413);const publishedSha=await publishWithSharePages(env,data,sha,previous);return out({sha:publishedSha,version:data.version,updated:data.updated})}
 if(url.pathname==='/upload'&&req.method==='POST'){const raw=await req.text();if(raw.length>900000)return out({error:'Photo too large'},413);const {content,ext}=JSON.parse(raw);if(typeof content!=='string'||content.length>850000||!/^[A-Za-z0-9+/=]+$/.test(content)||!['jpg','png','webp'].includes(ext))return out({error:'Invalid image'},400);const bytes=atob(content.slice(0,24));if(!(ext==='jpg'&&bytes.charCodeAt(0)===255&&bytes.charCodeAt(1)===216||ext==='png'&&bytes.charCodeAt(0)===137&&bytes.slice(1,4)==='PNG'||ext==='webp'&&bytes.slice(0,4)==='RIFF'&&bytes.slice(8,12)==='WEBP'))return out({error:'Invalid image type'},400);const path='assets/uploads/'+crypto.randomUUID()+'.'+ext;await github(env,path,'PUT',{branch:'main',message:'Upload temple photo',content});return out({url:'https://raw.githubusercontent.com/'+REPO+'/main/'+ROOT+path})}
 return out({error:'Not found'},404)}catch(e){return out({error:e.status?e.message:'Request failed: '+String(e.message||'Invalid data').slice(0,150)},e.status||400)}}};

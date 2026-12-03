@@ -1,4 +1,4 @@
-function articleURL(path){return "article.html?id="+encodeURIComponent(path.split("/").pop().replace(/\.html$/,""))}const b="https://blogger.googleusercontent.com/img/b/R29vZ2xl/";const photos={
+function articleURL(path){return "lekh-"+encodeURIComponent(path.split("/").pop().replace(/\.html$/,""))+".html"}const b="https://blogger.googleusercontent.com/img/b/R29vZ2xl/";const photos={
 darshan:b+"AVvXsEg6aY2Jbu8_dHJzTKJYu5EkMGahTkDxuekbfpiHsSAyxkE-qh7esWhJxCOdDWi7qp9Xu_54geFXRYNHFXU6v5jQHntxEo-a4_4iVUQXuJuOgZQMgAkjANusmUiqozNZJMRkoFSeJ_kIAKbOuvo9vzCIKwCzWzdw5-XxuTqYwScXf38S_53hCREuphtY/s1600/kahndoba.jpg",
 poster:b+"AVvXsEg6aY2Jbu8_dHJzTKJYu5EkMGahTkDxuekbfpiHsSAyxkE-qh7esWhJxCOdDWi7qp9Xu_54geFXRYNHFXU6v5jQHntxEo-a4_4iVUQXuJuOgZQMgAkjANusmUiqozNZJMRkoFSeJ_kIAKbOuvo9vzCIKwCzWzdw5-XxuTqYwScXf38S_53hCREuphtY/s1600/kahndoba.jpg",
 other:b+"AVvXsEhLaFfFLADN56y9z92xhyGc8xzd-voJurR209anNiC_YTBM213eJ-J07W79NK3oqUVtjJJpb5sYey1Dy7lkwemYx6uZRWwK9zh77urkfC0UAqDALiTZV_WO0B2qCmI4D7oxzh77ilM3359DliZvK7ESw9-jzQFV2AnhZBdEE_nRJKjKZD0Zl_gOHnQy/s1600/kahndoba.jpg",
