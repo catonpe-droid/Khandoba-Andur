@@ -1,0 +1,8 @@
+/* Gentle devotional petal shower, homepage only. */
+.temple-home .hero-petals{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1}
+.temple-home .hero-inner{z-index:2}
+.temple-home .hero-petals span{position:absolute;top:-24px;left:var(--x);width:var(--s);height:calc(var(--s)*.68);border-radius:75% 12% 72% 25%;background:linear-gradient(135deg,#fff2a0 0%,#ffca45 42%,#e88419 100%);opacity:0;animation:temple-petal-fall var(--d) linear var(--delay) infinite;box-shadow:inset 0 1px 1px #fff3b480;will-change:transform,opacity}
+.temple-home .hero-petals span:nth-child(3n){background:linear-gradient(145deg,#ffecc1,#ff9c32 65%,#d8641e)}
+@keyframes temple-petal-fall{0%{transform:translate3d(0,0,0) rotate(0deg);opacity:0}9%{opacity:.78}35%{transform:translate3d(20px,32vh,0) rotate(100deg);opacity:.68}65%{transform:translate3d(-16px,65vh,0) rotate(225deg);opacity:.65}90%{opacity:.42}100%{transform:translate3d(12px,110vh,0) rotate(350deg);opacity:0}}
+@media(max-width:700px){.temple-home .hero-petals span:nth-child(n+8){display:none}.temple-home .hero-petals span{animation-duration:calc(var(--d) + 2s)}}
+@media(prefers-reduced-motion:reduce){.temple-home .hero-petals{display:none}}
