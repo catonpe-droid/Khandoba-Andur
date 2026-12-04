@@ -1,4 +1,4 @@
-// Deploy as a separate Worker. Set ADMIN_PASSWORD (strong, >=12 chars; keep stable after setup) and GITHUB_TOKEN as encrypted secrets.
+// Deploy as a separate Worker. Set ADMIN_PASSWORD (strong, >=12 chars; keep stable after setup; managed login passwords may be 8–128 chars) and GITHUB_TOKEN as encrypted secrets.
 // No D1, KV, Apps Script, or browser-side publishing key.
 const REPO='catonpe-droid/Khandoba-Andur', ROOT='', ORIGINS=new Set(['https://codenetz.cc.cd','https://www.khandobaandur.com','https://khandobaandur.com']);
 const enc=new TextEncoder(), dec=new TextDecoder();
@@ -73,7 +73,7 @@ const account=await credential(env);if(!await valid(env,auth.slice(7),account.sh
 if(url.pathname==='/password'&&req.method==='POST'){
 if(env.LOGIN_LIMIT){const r=await env.LOGIN_LIMIT.limit({key:req.headers.get('CF-Connecting-IP')||'unknown'});if(!r.success)return out({error:'Try again later'},429)}
 const raw=await req.text();if(raw.length>3000)return out({error:'Invalid password request'},400);const d=JSON.parse(raw);
-if(typeof d.next!=='string'||d.next.length<12||d.next.length>128||d.next.trim()!==d.next||/^(.)\1+$/.test(d.next)||/^(?:password|admin|khandoba|1234567890)/i.test(d.next))return out({error:'Choose a unique password of 12–128 characters. Avoid common words or sequences.'},400);
+if(typeof d.next!=='string'||d.next.length<8||d.next.length>128||d.next.trim()!==d.next||/^(.)\1+$/.test(d.next)||/^(?:password|admin|khandoba|1234567890)/i.test(d.next))return out({error:'Choose a unique password of 8–128 characters. Avoid common words or sequences.'},400);
 if(!await passwordOK(env,account.c,d.current))return out({error:'Current password is incorrect'},400);
 if(await equal(d.current,d.next))return out({error:'Choose a different password'},400);
 const salt=hex(crypto.getRandomValues(new Uint8Array(16)));const record={version:1,mode:'managed',salt,verifier:await verifier(env,d.next,salt)};
